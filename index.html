@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Skiapp Tracker</title>
+<meta name="claude:search" content="Tracker für Ski und Snowboard auf dem Handy. Zeigt Tempo, Sprunghöhe, Sprungweite, Strecke, Zeit und Durchschnittstempo, speichert Fahrten je Profil und hat eine Demofahrt. Das Tempofeld wechselt wie Pistenschilder von Blau über Rot zu Schwarz. Auch: Ski-Tracker, Speedometer, Pistentacho.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Skiapp">
+<meta name="theme-color" content="#0a62b8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--ink:light-dark(#141414,#f4f4f2);--soft:light-dark(#5c5c5a,#b0b0ac);--line:light-dark(#dededa,#383836);--fill:light-dark(#f1f1ee,#242423);--act:light-dark(#0a62b8,#7db8f5);--bad:light-dark(#c4161c,#ff8a85);--piste:#0a62b8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:0;background:none;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+b,h1,h2,.big{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+h1{font-size:36px;line-height:1.05;margin:0 0 16px}h2{font-size:24px;line-height:1.1;margin:28px 0 8px}
+main{max-width:720px;margin:auto;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.pad{padding:calc(24px + env(safe-area-inset-top,0px)) 16px 24px}
+.btn{background:var(--act);color:var(--bg);border-radius:8px;padding:12px 18px;font-weight:600}
+.btn.alt{background:var(--fill);color:var(--ink)}.btn.bad{background:var(--bad)}
+.note{color:var(--soft);font-size:15px;margin:8px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section id="v-ride">
+<style>
+#hero{background:var(--piste);color:#fff;position:relative;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 0;height:min(54vh,470px);min-height:340px;overflow:hidden;transition:background-color .5s}
+#hero :focus-visible{outline-color:#fff}
+#who{display:flex;align-items:center;gap:10px;padding:0;font-weight:600;max-width:60%}
+#who span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid #fff;font:700 18px "Barlow Condensed",sans-serif}
+#top{display:flex;justify-content:space-between;align-items:center;gap:10px}#gps{font-size:15px;text-align:right}
+#speed{display:block;font-size:clamp(150px,48vw,240px);line-height:.82;margin-top:18px;letter-spacing:-.02em}
+#unit{font-size:22px;font-weight:600;margin-top:10px;position:relative}
+#ridge{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:38%;display:block}
+#ridge path{fill:var(--bg)}
+#nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 16px}
+#nums div{padding:12px 0;border-bottom:1px solid var(--line)}#nums div:nth-child(even){padding-left:16px;border-left:1px solid var(--line)}
+#nums span{display:block;font-size:15px;color:var(--soft)}#nums b{font-size:38px;line-height:1.05}#nums small{font:600 17px Barlow,sans-serif}
+#ctl{display:flex;flex-wrap:wrap;gap:10px;padding:16px}#ctl .btn{flex:1 1 130px;font-size:18px;min-height:56px}
+#msg{padding:0 16px}
+</style>
+<div id="hero">
+  <div id="top"><button id="who" aria-label="Profil wechseln"></button><span id="gps" role="status">Bereit</span></div>
+  <span id="speed" class="big">0</span><div id="unit">km/h</div>
+  <svg id="ridge" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V22L14 12L24 19L41 5L56 21L68 15L84 27L100 20V40Z"/></svg>
+</div>
+<div id="ctl">
+  <button class="btn" id="start">Fahrt starten</button><button class="btn alt" id="demo">Demofahrt ansehen</button>
+  <button class="btn alt" id="pause" hidden>Pause</button><button class="btn alt" id="pocket" hidden>Bildschirm sperren</button><button class="btn bad" id="stop" hidden>Beenden</button>
+</div>
+<p class="note" id="msg" role="status"></p>
+<div id="nums">
+  <div><span>Sprunghöhe</span><b id="n-h">–</b></div><div><span>Sprungweite</span><b id="n-l">–</b></div>
+  <div><span>Strecke</span><b id="n-dist">–</b></div><div><span>Zeit</span><b id="n-time">–</b></div>
+  <div><span>Durchschnitt</span><b id="n-avg">–</b></div><div><span>Höchsttempo</span><b id="n-max">–</b></div>
+  <div><span>Sprünge</span><b id="n-j">–</b></div><div><span>Höhenmeter abwärts</span><b id="n-drop">–</b></div>
+</div>
+</section>
+
+<section id="v-log" class="pad" hidden>
+<style>
+.run{border-top:1px solid var(--line);padding:14px 0}.run summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-height:44px}
+.run summary::-webkit-details-marker{display:none}.run summary b{font-size:30px;line-height:1.1}.run summary span{color:var(--soft);font-size:15px}
+.run svg{width:100%;height:90px;display:block;margin:12px 0}.run dl{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;gap:6px 12px}.run dt{color:var(--soft)}.run dd{margin:0;font-weight:600}
+#best{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:var(--piste);color:#fff;border-radius:10px;padding:16px;margin-bottom:20px}
+#best b{display:block;font-size:34px;line-height:1.1}#best span{font-size:14px}
+</style>
+<h1 id="logh">Fahrten</h1><div id="best"></div><div id="runs"></div>
+</section>
+
+<section id="v-prof" class="pad" hidden>
+<style>
+#list button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line)}
+#list .nm{flex:1;font-weight:600;overflow-wrap:anywhere}#list .nm small{display:block;color:var(--soft);font-weight:500;font-size:14px}
+#edit label{display:block;font-weight:600;margin:14px 0 6px}#name{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--soft);border-radius:8px;background:var(--bg)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}.seg button{flex:1;background:var(--fill);border-radius:8px;font-weight:600}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#cols button{flex:none;width:44px;border-radius:50%}#cols [aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+</style>
+<h1>Profile</h1><div id="list"></div>
+<p><button class="btn" id="add">Neues Profil</button></p>
+<div id="edit"><h2>Aktives Profil bearbeiten</h2>
+<label for="name">Name</label><input id="name" maxlength="24" autocomplete="off">
+<label>Fährt</label><div class="seg" id="sport"><button data-s="Ski">Ski</button><button data-s="Snowboard">Snowboard</button></div>
+<label>Farbe</label><div class="seg" id="cols"></div>
+<p class="note" id="saved" role="status">Änderungen werden automatisch auf diesem Gerät gespeichert.</p>
+<button class="btn alt" id="delp">Profil löschen</button></div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px);z-index:2}
+nav button{flex:1;max-width:240px;min-height:60px;font-weight:600;color:var(--soft)}nav [aria-current=page]{color:var(--ink);box-shadow:inset 0 4px var(--ink)}
+#lock{position:fixed;inset:0;background:#000;color:#fff;z-index:9;display:grid;place-content:center;justify-items:center;gap:28px;text-align:center;padding:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+#lock .big{font-size:110px;line-height:.9}#hold{border:2px solid #fff;border-radius:50%;width:150px;height:150px;padding:14px;font-weight:600;-webkit-touch-callout:none}#hold.on{background:#fff;color:#000;transition:background-color 1.2s,color 1.2s}
+</style>
+<nav><button data-v="ride" aria-current="page">Fahrt</button><button data-v="log">Fahrten</button><button data-v="prof">Profile</button></nav>
+<div id="lock" hidden><div><span class="big" id="lspeed">0</span><div>km/h, Aufzeichnung läuft</div></div><button id="hold">Zum Entsperren halten</button></div>
+
+<script id="core">
+// ---- Messlogik (ohne DOM). Zeiten in ms, Tempo in m/s, Beschleunigung in m/s².
+const G=9.81;
+const newTrip=(now,demo)=>({start:now,demo:!!demo,dur:0,move:0,dist:0,max:0,drop:0,jumps:[],trace:[],v:0,last:null,hist:[],alt:null,altRef:null,lift:false,low:0,air:null,pend:null,mt:0});
+const meters=(a,b)=>{const r=Math.PI/180,x=(b.lon-a.lon)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*6371000};
+function onGps(t,p){ // p: {t,lat,lon,v,alt,acc}
+  if(p.acc>40)return false;
+  const l=t.last;let dt=l?(p.t-l.t)/1000:0;
+  if(l&&dt<=0)return false;
+  const has=p.lat!=null&&l&&l.lat!=null,d=has?meters(l,p):0;
+  let v=p.v!=null&&p.v>=0?p.v:has?d/dt:0;
+  if(v>62||(l&&dt<5&&v-t.v>15*dt)){return false} // GPS-Ausreisser
+  t.last=p;t.v=v;
+  if(p.alt!=null){t.alt=t.alt==null?p.alt:t.alt+(p.alt-t.alt)*.35}
+  if(l){
+    const step=dt>5&&has?d:(p.v!=null&&p.v>=0?v*dt:d);
+    const moving=step/dt>1;
+    if(t.alt!=null){
+      t.hist.push({t:p.t,a:t.alt,dist:t.dist,move:t.move});
+      while(t.hist.length>1&&p.t-t.hist[0].t>20000)t.hist.shift();
+      const h=t.hist.reduce((m,x)=>x.a<m.a?x:m);
+      if(!t.lift&&t.alt-h.a>8&&moving){t.lift=true;t.low=t.alt;t.dist=h.dist;t.move=h.move} // Liftfahrt: rückwirkend abziehen
+      if(t.lift){t.low=Math.max(t.low,t.alt);if(t.low-t.alt>4){t.lift=false;t.hist=[];t.altRef=t.low}}
+      if(t.altRef==null||t.lift)t.altRef=t.alt;
+      if(t.altRef-t.alt>3){t.drop+=t.altRef-t.alt;t.altRef=t.alt}else if(t.alt-t.altRef>3)t.altRef=t.alt;
+    }
+    if(!t.lift&&moving){t.dist+=step;t.move+=dt;if(!(p.acc>25))t.max=Math.max(t.max,v)}
+  }
+  t.trace.push(+(v*3.6).toFixed(1));
+  if(t.trace.length>4000)t.trace=t.trace.filter((_,i)=>i%2);
+  return true;
+}
+function onAcc(t,m,now){ // m: Betrag inkl. Schwerkraft; im freien Fall nahe 0
+  if(now-t.mt>200){t.air=null;t.pend=null}
+  t.mt=now;
+  if(t.pend){
+    if(m>14){const j=t.pend;t.pend=null;t.jumps.push(j);return j}
+    if(now-t.pend.end>400)t.pend=null;
+  }
+  if(t.air==null){if(m<3.5)t.air=now}
+  else if(m>7){
+    const s=(now-t.air)/1000;t.air=null;
+    if(s>=.3&&s<=4&&t.v>2&&!t.lift){
+      const j={air:s,h:G*s*s/8,l:t.v*s,v:t.v,end:now};
+      if(m>14){t.jumps.push(j);return j}
+      t.pend=j;
+    }
+  }
+}
+const thin=(a,n)=>{if(a.length<=n)return a;const k=a.length/n;return Array.from({length:n},(_,i)=>Math.max(...a.slice(Math.floor(i*k),Math.max(Math.floor(i*k)+1,Math.floor((i+1)*k)))))};
+const toRun=t=>({id:t.start,start:t.start,demo:t.demo,dur:t.dur,move:t.move,dist:t.dist,max:t.max,drop:t.drop,jumps:t.jumps.map(({air,h,l,v})=>({air,h,l,v})),trace:thin(t.trace,120)});
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const nf=(x,d=0)=>x.toLocaleString('de-CH',{minimumFractionDigits:d,maximumFractionDigits:d});
+const km=m=>m<1000?[nf(m),'m']:[nf(m/1000,2),'km'],kmh=v=>nf(v*3.6,1);
+const clock=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=x=>String(x).padStart(2,'0');return h?h+':'+p(m)+':'+p(s%60):p(m)+':'+p(s%60)};
+const avg=r=>r.move>0?r.dist/r.move:0,top=(r,k)=>r.jumps.reduce((m,j)=>Math.max(m,j[k]),0);
+const COL=['#0a62b8','#c4161c','#1c1c1c','#b34700','#7a2a86','#00707a'];
+const embedded=(()=>{try{return window.top!==window}catch(e){return true}})();
+
+// ---- Speicher
+const KEY='skiapp.v1',LIVE='skiapp.live';let ok=true;
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));ok=true}catch(e){ok=false}
+  $('saved').textContent=ok?'Änderungen werden automatisch auf diesem Gerät gespeichert.':'Speichern ist in diesem Browser blockiert. Daten gehen beim Schliessen verloren.'};
+const mk=n=>({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),name:'Fahrer '+n,sport:'Ski',color:COL[(n-1)%COL.length],runs:[]});
+let db=get(KEY);if(!db||!Array.isArray(db.profiles)||!db.profiles.length){const p=mk(1);db={profiles:[p],active:p.id}}
+const me=()=>db.profiles.find(p=>p.id===db.active)||db.profiles[0],save=()=>put(KEY,db);
+const addRun=(pid,run)=>{const p=db.profiles.find(x=>x.id===pid)||me();if(!p.runs.some(r=>r.id===run.id))p.runs.unshift(run);save()};
+
+// ---- Anzeige
+let trip=null,owner=null,paused=false,tick=0,watch=null,sim=null,wake=null,lastFix=0,seen=0,gotMotion=false,lastSave=0,flash=0;
+const say=s=>$('msg').textContent=s;
+const cell=(id,v,u)=>$(id).innerHTML=v+(u?' <small>'+u+'</small>':'');
+const face=p=>`<span class="dot" style="background:${COL.includes(p.color)?p.color:COL[0]}">${esc([...(p.name.trim()||'?')][0].toUpperCase())}</span>`;
+const IDLE=$('ridge').innerHTML;
+function draw(){
+  const t=trip,fresh=t&&!paused&&Date.now()-lastFix<6000,v=fresh?t.v*3.6:0;
+  $('speed').textContent=$('lspeed').textContent=nf(v);
+  $('hero').style.setProperty('--piste',v>=70?'#1c1c1c':v>=40?'#c4161c':'#0a62b8');
+  if(!t){for(const i of['h','l','dist','time','avg','max','j','drop'])$('n-'+i).textContent='–';$('ridge').innerHTML=IDLE;return}
+  const j=t.jumps.at(-1),d=km(t.dist);
+  j?cell('n-h',nf(j.h,1),'m'):cell('n-h','–');j?cell('n-l',nf(j.l,1),'m'):cell('n-l','–');
+  cell('n-dist',...d);cell('n-time',clock(t.dur));cell('n-avg',kmh(avg(t)),'km/h');cell('n-max',kmh(t.max),'km/h');cell('n-j',t.jumps.length);cell('n-drop',nf(t.drop),'m');
+  const a=t.trace.slice(-60),n=Math.max(a.length-1,1);
+  if(a.length>1)$('ridge').innerHTML=`<path d="M0 40${a.map((y,i)=>`L${(i/n*100).toFixed(1)} ${(36-Math.min(y,110)/110*34).toFixed(1)}`).join('')}V40Z"/>`;
+  if(Date.now()<flash)return;
+  $('gps').textContent=paused?'Pause':t.demo?'Demo, simulierte Daten':!lastFix?'GPS wird gesucht':!fresh?'Kein GPS-Signal':t.lift?'Lift, zählt nicht mit':'GPS aktiv';
+}
+const jumped=j=>{if(!j)return;flash=Date.now()+3000;$('gps').textContent=`Sprung: ${nf(j.air,1)} s Luftzeit`;try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}};
+function ui(){
+  const on=!!trip;for(const i of['start','demo'])$(i).hidden=on;for(const i of['pause','stop'])$(i).hidden=!on;$('pocket').hidden=!on||trip.demo;
+  $('pause').textContent=paused?'Weiter':'Pause';if(!on)$('gps').textContent='Bereit';
+  const p=me();$('who').innerHTML=face(p)+`<span>${esc(p.name||'Ohne Name')}</span>`;draw();
+}
+const spark=a=>{const m=Math.max(...a,10),n=Math.max(a.length-1,1);return`<svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Tempoverlauf"><path fill="var(--act)" d="M0 40${a.map((y,i)=>`L${(i/n*100).toFixed(1)} ${(40-y/m*38).toFixed(1)}`).join('')}V40Z"/></svg>`};
+function log(){
+  const p=me(),real=p.runs.filter(r=>!r.demo),mx=f=>real.reduce((m,r)=>Math.max(m,f(r)),0);
+  $('logh').textContent='Fahrten von '+(p.name||'Ohne Name');$('best').hidden=!real.length;
+  $('best').innerHTML=[['Höchsttempo',kmh(mx(r=>r.max)),'km/h'],['Höchster Sprung',nf(mx(r=>top(r,'h')),1),'m'],['Weitester Sprung',nf(mx(r=>top(r,'l')),1),'m']].map(x=>`<div><b>${x[1]}</b><span>${x[2]}<br>${x[0]}</span></div>`).join('');
+  $('runs').innerHTML=p.runs.map(r=>`<details class="run"><summary><b>${km(r.dist).join(' ')}</b><b>${kmh(r.max)} km/h</b><span>${r.demo?'Demo, ':''}${new Date(r.start).toLocaleString('de-CH',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</span><span>Höchsttempo</span></summary>${r.trace.length>1?spark(r.trace):''}<dl><dt>Zeit</dt><dd>${clock(r.dur)}</dd><dt>davon in Fahrt</dt><dd>${clock(r.move)}</dd><dt>Durchschnitt in Fahrt</dt><dd>${kmh(avg(r))} km/h</dd><dt>Höhenmeter abwärts</dt><dd>${nf(r.drop)} m</dd><dt>Sprünge</dt><dd>${r.jumps.length}</dd>${r.jumps.map((j,i)=>`<dt>Sprung ${i+1}</dt><dd>${nf(j.h,1)} m hoch, ${nf(j.l,1)} m weit</dd>`).join('')}</dl><p><button class="btn alt" data-del="${Number(r.id)}">Fahrt löschen</button></p></details>`).join('')||'<p class="note">Noch keine Fahrt. Starte eine Aufzeichnung, sie erscheint danach automatisch hier.</p>';
+}
+function prof(){
+  const p=me();
+  $('list').innerHTML=db.profiles.map(x=>`<button data-p="${esc(x.id)}" aria-pressed="${x===p}">${face(x)}<span class="nm">${esc(x.name||'Ohne Name')}<small>${esc(x.sport)}, ${x.runs.length} ${x.runs.length===1?'Fahrt':'Fahrten'}</small></span>${x===p?'Aktiv':''}</button>`).join('');
+  if(document.activeElement!==$('name'))$('name').value=p.name;
+  for(const b of $('sport').children)b.setAttribute('aria-pressed',b.dataset.s===p.sport);
+  $('cols').innerHTML=COL.map((c,i)=>`<button data-c="${c}" style="background:${c}" aria-label="Farbe ${i+1}" aria-pressed="${c===p.color}"></button>`).join('');
+  $('delp').hidden=db.profiles.length<2;
+}
+function show(v){for(const s of['ride','log','prof'])$('v-'+s).hidden=s!==v;for(const b of document.querySelectorAll('nav button'))b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');if(v==='log')log();if(v==='prof')prof();ui();scrollTo(0,0)}
+// Zweimal tippen statt Dialog
+const twice=(b,f)=>{if(b.dataset.sure)return f();const o=b.textContent;b.dataset.sure=1;b.textContent='Wirklich löschen?';setTimeout(()=>{delete b.dataset.sure;b.textContent=o},4000)};
+
+// ---- Sensoren
+const motion=e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;gotMotion=true;if(trip&&!paused&&!trip.demo)jumped(onAcc(trip,Math.hypot(a.x,a.y,a.z),performance.now()))};
+async function awake(){try{if(trip&&!trip.demo&&!document.hidden&&navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function listen(){
+  watch=navigator.geolocation.watchPosition(g=>{const c=g.coords;if(!trip||paused)return;
+    if(onGps(trip,{t:g.timestamp,lat:c.latitude,lon:c.longitude,v:c.speed,alt:c.altitude,acc:c.accuracy}))lastFix=Date.now();draw()},
+    e=>{if(e.code===1){end(false);say('Der Standort ist nicht freigegeben. Erlaube ihn in den Browser-Einstellungen und starte neu.')}},
+    {enableHighAccuracy:true,maximumAge:0,timeout:30000});
+}
+function begin(demo){
+  trip=newTrip(Date.now(),demo);owner=db.active;paused=false;lastFix=0;flash=0;seen=Date.now();tick=setInterval(beat,250);ui();
+}
+$('start').onclick=async()=>{
+  if(embedded){say('Diese Vorschau darf nicht auf GPS zugreifen. Echte Messungen laufen nur in der installierten App. Hier kannst du die Demofahrt ansehen.');return}
+  if(!window.isSecureContext||!navigator.geolocation){say('GPS braucht eine sichere Adresse (https). Lade die App zuerst auf einen Webspace hoch.');return}
+  let denied=false;
+  try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)denied=await DeviceMotionEvent.requestPermission()!=='granted'}catch(e){denied=true}
+  if(trip)return;
+  begin(false);addEventListener('devicemotion',motion);listen();awake();gotMotion=false;
+  say(denied?'Bewegungssensor nicht erlaubt: Sprünge werden nicht gemessen.':'Lass die App offen. Sperre den Bildschirm nur mit dem Knopf hier, nicht mit der Seitentaste.');
+  setTimeout(()=>{if(trip&&!trip.demo&&!gotMotion)say('Kein Bewegungssensor gefunden: Sprünge werden nicht gemessen.')},3000);
+};
+function beat(){
+  const now=Date.now(),dt=(now-seen)/1000;seen=now;if(!trip)return;if(!paused)trip.dur+=dt;
+  if(!trip.demo&&now-lastSave>5000){lastSave=now;put(LIVE,{pid:owner,run:toRun(trip)})}
+  draw();
+}
+function end(keep){
+  const t=trip;if(!t)return;clearInterval(tick);clearInterval(sim);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;removeEventListener('devicemotion',motion);
+  try{wake&&wake.release()}catch(e){}wake=null;trip=null;$('lock').hidden=true;put(LIVE,null);
+  if(keep&&(t.dist>0||t.jumps.length)){addRun(owner,toRun(t));say('Fahrt gespeichert.');show('log');const d=document.querySelector('.run');if(d)d.open=true}
+  else{if(keep)say('Nichts gespeichert, weil keine Bewegung gemessen wurde.');ui()}
+}
+$('stop').onclick=()=>end(true);
+$('pause').onclick=()=>{paused=!paused;if(!paused&&trip){trip.last=null;trip.hist=[];trip.air=trip.pend=null}ui()};
+addEventListener('visibilitychange',()=>{if(!document.hidden){awake();if(trip&&!trip.demo&&!paused&&Date.now()-lastFix>8000&&lastFix)say('Die App war im Hintergrund. In dieser Zeit fehlen Messwerte.')}else if(trip&&!trip.demo)put(LIVE,{pid:owner,run:toRun(trip)})});
+
+// Demofahrt: künstliche Messwerte laufen durch dieselbe Messlogik
+$('demo').onclick=()=>{
+  say('');begin(true);let s=0,mt=0,next=0,alt=2450;
+  sim=setInterval(()=>{ if(!trip||paused)return;
+    if(s>=next){next++;const v=Math.max(0,(s<8?s*2:16+7*Math.sin(s/6)+3*Math.sin(s/2.3))*(s>55?Math.max(0,(62-s)/7):1));alt-=v*.24;if(onGps(trip,{t:1e6+s*1000,v,alt,acc:5}))lastFix=Date.now();if(s>62)return end(true)}
+    for(let i=0;i<5;i++){mt+=20;const j=[[12,.7],[27,1.1],[44,.9]].find(q=>mt/1000>=q[0]&&mt/1000<q[0]+q[1]+.1);jumped(onAcc(trip,j?(mt/1000<j[0]+j[1]?.8:24):9.8+Math.sin(mt)*2,mt))}
+    s+=.1},100);
+};
+
+// Tastensperre für die Jackentasche
+let hold=0;const h=$('hold'),off=()=>{clearTimeout(hold);h.classList.remove('on')};
+$('pocket').onclick=()=>{$('lock').hidden=false};
+h.onpointerdown=()=>{h.classList.add('on');hold=setTimeout(()=>{off();$('lock').hidden=true},1200)};h.onpointerup=h.onpointerleave=h.onpointercancel=off;h.oncontextmenu=e=>e.preventDefault();
+h.onkeydown=e=>{if(e.key==='Enter')$('lock').hidden=true};
+
+// ---- Bedienung
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
+$('who').onclick=()=>show('prof');
+$('runs').onclick=e=>{const b=e.target.closest('[data-del]');if(b)twice(b,()=>{const p=me();p.runs=p.runs.filter(r=>r.id!==+b.dataset.del);save();log()})};
+$('list').onclick=e=>{const b=e.target.closest('[data-p]');if(b){db.active=b.dataset.p;save();prof();ui()}};
+$('add').onclick=()=>{let n=db.profiles.length+1;while(db.profiles.some(p=>p.name==='Fahrer '+n))n++;const p=mk(n);db.profiles.push(p);db.active=p.id;save();prof();ui();$('name').focus();$('name').select()};
+$('name').oninput=e=>{me().name=e.target.value;save();prof();ui()};
+$('sport').onclick=e=>{const s=e.target.dataset.s;if(s){me().sport=s;save();prof()}};
+$('cols').onclick=e=>{const c=e.target.dataset.c;if(c){me().color=c;save();prof();ui()}};
+$('delp').onclick=e=>twice(e.currentTarget,()=>{db.profiles=db.profiles.filter(p=>p.id!==db.active);db.active=db.profiles[0].id;save();prof();ui()});
+
+// ---- Start: unterbrochene Fahrt sichern
+const lv=get(LIVE);save();
+if(lv&&lv.run){if(lv.run.dist>0||lv.run.jumps.length){addRun(lv.pid,lv.run);say('Die unterbrochene Fahrt wurde gespeichert.')}put(LIVE,null)}
+ui();
+if(!embedded&&location.protocol==='https:'){
+  const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);
+  const i=document.createElement('link');i.rel='apple-touch-icon';i.href='icon-192.png';document.head.append(i);
+  if(navigator.serviceWorker)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
